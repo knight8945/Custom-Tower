@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 77eb5bbfa7cb4eb4590e5a9e78914c13, type: 3}
+  m_Name: ContentCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::CustomTower.ContentCatalog
+  bodies:
+  - {fileID: 4413704199788318242, guid: fab6c0a27e62a934baae5ee885a61e18, type: 3}
+  - {fileID: 6142007689693212224, guid: ac4fa5dfb012072428d0206cc2a25759, type: 3}
+  - {fileID: 3973039258559691254, guid: b54e87ee5fe9ad843884a14edc7497e2, type: 3}
+  - {fileID: 8233472070298054368, guid: 2b2bb977b8ddee74fb5cd574845a8bfd, type: 3}
+  - {fileID: 4405669592460114312, guid: 786e97069ac843243b03d7bba2d216b9, type: 3}
+  - {fileID: 1382338557940551346, guid: 3d20be4aec626ed40b6fb8565f2e55d8, type: 3}
+  - {fileID: 8404338538726829544, guid: 0c6cc9b826a48fd49bc8017dbb9297a5, type: 3}
+  turrets:
+  - {fileID: 9081384890117025075, guid: b5c1ea1fc70df6e4d8d3cfe0136fcdba, type: 3}
+  - {fileID: 7697131502595141504, guid: 55174cf9ead292e4dba5cf585a65aaae, type: 3}
+  - {fileID: 2624432888182493828, guid: 64f6f754ef0bc314ba3a3852a8d60e23, type: 3}
+  - {fileID: 3890413171492613094, guid: 50c2c0022c6a1184cbab07b6a363d9bb, type: 3}
+  - {fileID: 3911070366837699374, guid: d1919d56c47f4a54cbf6bc133e170614, type: 3}
+  - {fileID: 4067572193687081435, guid: 8d03279698754704694526c90056e6c9, type: 3}
+  - {fileID: 8706217351547256275, guid: f001c76a87dcc6f4ba1e741b52abfc39, type: 3}
+  - {fileID: 1142090758574729705, guid: b3957a197776bfc40bab9b6643307535, type: 3}
+  elements:
+  - {fileID: 5122280774734753629, guid: cc1c48d5c8927b64097c03149d2f4044, type: 3}
+  - {fileID: 1017924074294199595, guid: b5d69be987e343b4a91fd4be718539dd, type: 3}
+  - {fileID: 818698551378494314, guid: 376cd85c82bf8a3498481dcd25c3c929, type: 3}
+  - {fileID: 5386129430167496104, guid: 92d149a0607815c4294d6088f5a9c781, type: 3}
+  - {fileID: 3163320205332475999, guid: 2c3ced1c4edec26468ce9f937fcc0fcf, type: 3}
+  - {fileID: 6741669813625730283, guid: b973f65d52051ca4db83acd200a986f2, type: 3}
+  enemies:
+  - {fileID: 4109408817743962199, guid: a666faab4f56f5a48a62969c20f5dcd3, type: 3}
+  - {fileID: 5699224091241788516, guid: 32c137c2c504e2e46a607fad12543a0b, type: 3}
+  - {fileID: 835543219244714421, guid: 22f05ce131ae0174d9bf015b39a8077d, type: 3}
+  - {fileID: 4005756502061295493, guid: 2f73e06bcad1ce44f9ad924893a34b79, type: 3}
+  - {fileID: 4418395805394335321, guid: 58939314b7f9c4f4d8ec8e338086d085, type: 3}
+  - {fileID: 3144706843867134310, guid: 37b027cfed7472c4d81e1c31df6d6734, type: 3}
+  - {fileID: 5033590837156750669, guid: c6a1748e101e8524488f630cab045f78, type: 3}
+  - {fileID: 8596883891956575141, guid: 8dd5844c7852510459a52c5dc4d7dd4e, type: 3}
+  - {fileID: 8994202049581457009, guid: 680d4936e265e5b4db375bba1a3e32f1, type: 3}
+  boss: {fileID: 4457383306635425225, guid: 3ed0d4d02fce97a4aa46c5ccc677a8d6, type: 3}
+  maps:
+  - {fileID: 5599763959087002211, guid: 73b1b57e1f216d8478526e9631c7d031, type: 3}
+  - {fileID: 8507618916706133472, guid: 23103aa8067f4f34189a272ac2b2b7e5, type: 3}
+  - {fileID: 7994475476894177905, guid: ae326aad868fbdb4aa33f2a8f016b2ae, type: 3}
+  - {fileID: 2221598178999524517, guid: d9d15e8ab86cc1f4f92a9897b61d307b, type: 3}
+  tiles:
+    buildable:
+    - {fileID: 7887911352068611278, guid: cc56bf8c1eb7bfa489c8f82234b2222f, type: 3}
+    buildableAlt:
+    - {fileID: 9131321208977313690, guid: e7557404c6861eb49a18413e1b0615fc, type: 3}
+    path:
+    - {fileID: 924916559462534889, guid: c148eeb4ed763f6409d00d20b67863b1, type: 3}
+    blocked:
+    - {fileID: 5243177901354094867, guid: 4a12730518e98a74e936b695d2660766, type: 3}
+    spawn:
+    - {fileID: 5574888575976463526, guid: 477e7cd76a08989439d73accfac5218a, type: 3}
+    goal:
+    - {fileID: 2638701783691626740, guid: d1fc08020c7b4b04d9156197a7e87d16, type: 3}
+  startBodies:
+  - {fileID: 4413704199788318242, guid: fab6c0a27e62a934baae5ee885a61e18, type: 3}
+  - {fileID: 6142007689693212224, guid: ac4fa5dfb012072428d0206cc2a25759, type: 3}
+  startTurrets:
+  - {fileID: 9081384890117025075, guid: b5c1ea1fc70df6e4d8d3cfe0136fcdba, type: 3}
+  startElements:
+  - {fileID: 5122280774734753629, guid: cc1c48d5c8927b64097c03149d2f4044, type: 3}
