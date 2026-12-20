@@ -266,6 +266,7 @@ namespace CustomTower
 
         void ClearBoard()
         {
+            CloseAssembly();
             foreach (var t in towers) if (t != null) Destroy(t.gameObject);
             towers.Clear();
             foreach (var g in guardians) if (g != null) Destroy(g.gameObject);
@@ -282,6 +283,13 @@ namespace CustomTower
         {
             if (messageTime > 0f) messageTime -= Time.unscaledDeltaTime;
             ComputeLayout();
+            if (AssemblyOpen)
+            {
+                // 조립 화면: 게임은 멈추고 조립 무대만 움직인다
+                HandleAssemblyKeys();
+                if (AssemblyOpen) UpdateAssembly(Time.unscaledDeltaTime);
+                return;
+            }
             HandleKeys();
             HandleMouse();
 
@@ -1061,7 +1069,7 @@ namespace CustomTower
 
         void ApplyTimeScale()
         {
-            bool frozen = Phase == Phase.GameOver || Phase == Phase.Victory || paused;
+            bool frozen = Phase == Phase.GameOver || Phase == Phase.Victory || paused || AssemblyOpen;
             Time.timeScale = frozen ? 0f : speed;
         }
 

@@ -117,34 +117,51 @@ namespace CustomTower
             visualRoot = new GameObject("Visual").transform;
             visualRoot.SetParent(transform, false);
 
+            Model model = BuildModel(bp, visualRoot, bodyRotation, ref turretCell);
+            head = model.head;
+            muzzle = model.muzzle;
+
+            if (UsesDirection(bp.turret)) head.rotation = Quaternion.LookRotation(LineVector);
+        }
+
+        /// <summary>부품 모델들의 위치. head는 포대와 속성석을 함께 돌리는 축.</summary>
+        public struct Model
+        {
+            public Transform body, head, turret, element, muzzle;
+        }
+
+        /// <summary>세 부품의 모델을 root 아래에 쌓는다. 지어진 타워와 조립 화면이 함께 쓴다.</summary>
+        public static Model BuildModel(Blueprint bp, Transform root, int bodyRotation, ref Vector2Int turretCell)
+        {
             // 몸체 프리팹 → TurretSocket에 포대 프리팹 → ElementSocket에 속성석 프리팹
             // 몸체 모델은 회전해서 놓고, 포대 소켓 위치는 회전한 뒤에 읽는다
+            var m = new Model();
             Transform socket = null;
-            var bodyModel = Visuals.SpawnModel(bp.body, visualRoot, d => socket = d.TurretSocket);
-            bodyModel.transform.localRotation = Quaternion.Euler(0f, 90f * bodyRotation, 0f);
-            Vector3 turretSocketLocal = socket != null ? visualRoot.InverseTransformPoint(socket.position) : Vector3.zero;
+            m.body = Visuals.SpawnModel(bp.body, root, d => socket = d.TurretSocket).transform;
+            m.body.localRotation = Quaternion.Euler(0f, 90f * bodyRotation, 0f);
+            Vector3 turretSocketLocal = socket != null ? root.InverseTransformPoint(socket.position) : Vector3.zero;
 
-            head = new GameObject("Head").transform;
-            head.SetParent(visualRoot, false);
+            m.head = new GameObject("Head").transform;
+            m.head.SetParent(root, false);
             // 여러 칸짜리 몸체는 고른 칸 위에 포대를 올린다 (높이는 몸체의 TurretSocket 높이)
-            Vector2Int size = Footprint;
+            Vector2Int size = RotatedSize(bp.body.size, bodyRotation);
             if (size.x * size.y > 1)
             {
                 turretCell = ClampCell(turretCell, size);
                 Vector3 off = CellOffset(turretCell, size);
-                head.localPosition = new Vector3(off.x, turretSocketLocal.y, off.z);
+                m.head.localPosition = new Vector3(off.x, turretSocketLocal.y, off.z);
             }
-            else head.localPosition = turretSocketLocal;
+            else m.head.localPosition = turretSocketLocal;
 
-            Transform elementSocket = null;
-            Visuals.SpawnModel(bp.turret, head, d =>
+            Transform elementSocket = null, muzzleSocket = null;
+            m.turret = Visuals.SpawnModel(bp.turret, m.head, d =>
             {
                 elementSocket = d.ElementSocket;
-                muzzle = d.Muzzle;
-            });
-            Visuals.SpawnModel(bp.element, elementSocket != null ? elementSocket : head);
-
-            if (UsesDirection(bp.turret)) head.rotation = Quaternion.LookRotation(LineVector);
+                muzzleSocket = d.Muzzle;
+            }).transform;
+            m.muzzle = muzzleSocket;
+            m.element = Visuals.SpawnModel(bp.element, elementSocket != null ? elementSocket : m.head).transform;
+            return m;
         }
 
         Transform muzzle;

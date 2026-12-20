@@ -14,7 +14,7 @@ namespace CustomTower
         Font uiFont;
         GUIStyle richLabel, wrapLabel, headerLabel, titleLabel, toastStyle, cardStyle;
         Vector2 assemblyScroll;
-        Rect topBar, bottomBar, leftPanel, infoRect, actionRect, previewRect;
+        Rect topBar, bottomBar, leftPanel, slotRect, infoRect, actionRect, previewRect;
 
         void ComputeLayout()
         {
@@ -22,6 +22,9 @@ namespace CustomTower
             topBar = new Rect(0, 0, w, 40);
             bottomBar = new Rect(0, h - 96, w, 96);
             leftPanel = new Rect(10, 50, 450, h - 50 - 106);
+            slotRect = new Rect(10, 50, 300, 310);
+            assemblyPanel = new Rect(10, 10, Mathf.Min(400f, w * 0.34f), h - 96 - 20);
+            assemblyInfo = new Rect(w - 290, 10, 280, 360);
             infoRect = new Rect(w - 300, 50, 290, 230);
             previewRect = new Rect(w - 300, 290, 290, 200);
             actionRect = new Rect(w - 300, h - 96 - 70, 290, 60);
@@ -31,8 +34,10 @@ namespace CustomTower
         {
             var p = new Vector2(screenPos.x, Screen.height - screenPos.y);
             if (topBar.Contains(p) || bottomBar.Contains(p)) return true;
-            if (Phase == Phase.Prep && (leftPanel.Contains(p) || previewRect.Contains(p))) return true;
-            if (IsTest && (leftPanel.Contains(p) || testRect.Contains(p))) return true;
+            // 왼쪽: 타워를 골랐으면 부품 교체 패널, 아니면 슬롯 패널
+            bool overLeft = (selectedTower != null ? leftPanel : slotRect).Contains(p);
+            if (Phase == Phase.Prep && (overLeft || previewRect.Contains(p))) return true;
+            if (IsTest && (overLeft || testRect.Contains(p))) return true;
             if (selectedTower != null && infoRect.Contains(p)) return true;
             if ((Phase == Phase.Prep || Phase == Phase.Rest) && actionRect.Contains(p)) return true;
             return false;
@@ -50,6 +55,7 @@ namespace CustomTower
             titleLabel = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             toastStyle = new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
             cardStyle = new GUIStyle(GUI.skin.button) { fontSize = 15, wordWrap = true, richText = true, alignment = TextAnchor.MiddleCenter };
+            ringNameStyle = new GUIStyle(richLabel) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             partButton = new GUIStyle(GUI.skin.button) { fontSize = 13, clipping = TextClipping.Clip };
             tipTitle = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold, richText = true, wordWrap = true };
             tipTitle.normal.textColor = new Color(1f, 0.88f, 0.55f);
@@ -66,7 +72,7 @@ namespace CustomTower
             }
         }
 
-        GUIStyle selectedSlotStyle;
+        GUIStyle selectedSlotStyle, ringNameStyle;
 
         void OnGUI()
         {
@@ -82,26 +88,33 @@ namespace CustomTower
                 return;
             }
 
+            if (AssemblyOpen)
+            {
+                DrawAssemblyScreen();
+                DrawToast();
+                DrawPartTooltip();
+                return;
+            }
+
             DrawBars();
             DrawTopBar();
             DrawBottomBar();
             if (IsTest)
             {
                 if (selectedTower != null) DrawSwapPanel();
-                else DrawAssembly();
+                else DrawSlotPanel();
                 DrawTestPanel();
             }
             else if (Phase == Phase.Prep)
             {
                 if (selectedTower != null) DrawSwapPanel();
-                else DrawAssembly();
+                else DrawSlotPanel();
                 DrawWavePreview();
             }
             DrawAction();
             if (selectedTower != null) DrawTowerInfo();
 
-            if (messageTime > 0f && !string.IsNullOrEmpty(message))
-                GUI.Box(new Rect(Screen.width * 0.5f - 230, 52, 460, 36), message, toastStyle);
+            DrawToast();
 
             if (Phase == Phase.Upgrade) DrawUpgrade();
             if (Phase == Phase.GameOver) DrawEnd("게임 오버", Mode == GameMode.Infinite
@@ -110,6 +123,12 @@ namespace CustomTower
             if (Phase == Phase.Victory) DrawEnd("승리!", $"{roguelikeRounds}라운드를 모두 버텼습니다 · 남은 생명력 {Life}");
 
             DrawPartTooltip(); // 항상 맨 위에
+        }
+
+        void DrawToast()
+        {
+            if (messageTime > 0f && !string.IsNullOrEmpty(message))
+                GUI.Box(new Rect(Screen.width * 0.5f - 230, 52, 460, 36), message, toastStyle);
         }
 
         // ───── 시작 메뉴 ─────
@@ -273,7 +292,8 @@ namespace CustomTower
                     : $"[{i + 1}] {bp.body.displayName}\n{bp.turret.displayName} · {bp.element.displayName}\n{Price(bp)}G";
 
                 Color old = GUI.backgroundColor;
-                bool highlighted = IsTest
+                bool highlighted = AssemblyOpen ? i == prepSlot
+                    : IsTest
                     ? (selectedSlot >= 0 ? i == selectedSlot : i == prepSlot && selectedTower == null)
                     : Phase == Phase.Combat ? i == selectedSlot : Phase == Phase.Prep && i == prepSlot && selectedTower == null;
                 bool clicked;
@@ -297,7 +317,13 @@ namespace CustomTower
 
                 if (clicked)
                 {
-                    if (IsTest)
+                    if (AssemblyOpen)
+                    {
+                        // 조립 화면: 편집할 슬롯을 바꾸고, 조합이 있으면 불러온다
+                        prepSlot = i;
+                        if (bp != null) draft = bp.Clone();
+                    }
+                    else if (IsTest)
                     {
                         // 테스트: 클릭한 슬롯을 편집 대상으로 열고, 조합이 있으면 바로 건설 선택
                         prepSlot = i;
@@ -321,13 +347,13 @@ namespace CustomTower
                 GUI.backgroundColor = old;
             }
 
-            if (Phase == Phase.Combat)
+            if (Phase == Phase.Combat && !AssemblyOpen)
             {
                 var b = BuildingBlueprint;
                 string hint;
                 if (b == null)
                     hint = IsTest
-                        ? "왼쪽에서 조합을 슬롯에 등록 → 슬롯 선택 → 빈 타일 클릭으로 건설 · 타워를 클릭하면 부품 교체·철거"
+                        ? "왼쪽 '타워 조립'으로 슬롯에 등록 → 슬롯 선택 → 빈 타일 클릭으로 건설 · 타워를 클릭하면 부품 교체·철거"
                         : "숫자키 또는 슬롯 클릭으로 조합 선택 → 빈 타일 클릭으로 건설";
                 else if (buildStage == BuildStage.Body)
                 {
@@ -354,31 +380,39 @@ namespace CustomTower
         string hoverTitle, hoverBody;
         GUIStyle partButton, tipTitle, tipBody;
         const int PartColumns = 3;
+        const string LockedNote = "\n<color=#ff9966>잠긴 부품 — 로그라이크 강화로 해금</color>";
 
         /// <summary>부품 이름만 격자로 보여 주고, 세부 스펙은 마우스를 올리면 팝업으로 보여 준다.</summary>
         /// <param name="swapTarget">부품 교체 중이면 그 타워 (팝업에 교체 비용을 덧붙인다)</param>
         void DrawPartLists(Blueprint target, Tower swapTarget = null)
         {
+            DrawBodyGrid(target, swapTarget);
+            GUILayout.Space(6);
+            DrawTurretGrid(target, swapTarget);
+            GUILayout.Space(6);
+            DrawElementGrid(target, swapTarget);
+        }
+
+        void DrawBodyGrid(Blueprint target, Tower swapTarget) =>
             DrawPartGrid("몸체", bodies, p => target.body == p, p => target.body = p, p => p.displayName,
                 p => BodyDetail(p, target),
                 p => swapTarget != null ? SwapLine(swapTarget, new Blueprint(p, swapTarget.bp.turret, swapTarget.bp.element)) : null);
 
-            GUILayout.Space(6);
+        void DrawTurretGrid(Blueprint target, Tower swapTarget) =>
             DrawPartGrid("포대", turrets, p => target.turret == p, p => target.turret = p, p => p.displayName,
                 p => TurretDetail(p, target),
                 p => swapTarget != null ? SwapLine(swapTarget, new Blueprint(swapTarget.bp.body, p, swapTarget.bp.element)) : null);
 
-            GUILayout.Space(6);
+        void DrawElementGrid(Blueprint target, Tower swapTarget) =>
             DrawPartGrid("속성석", elements, p => target.element == p, p => target.element = p, p => p.displayName,
                 p => ElementDetail(p),
                 p => swapTarget != null ? SwapLine(swapTarget, new Blueprint(swapTarget.bp.body, swapTarget.bp.turret, p)) : null);
-        }
 
         void DrawPartGrid<T>(string header, IList<T> parts, System.Func<T, bool> isSelected, System.Action<T> pick,
             System.Func<T, string> name, System.Func<T, string> detail, System.Func<T, string> extra) where T : Component
         {
             GUILayout.Label($"<b>{header}</b>", richLabel);
-            float width = (leftPanel.width - 52f) / PartColumns;
+            float width = ((AssemblyOpen ? assemblyPanel.width : leftPanel.width) - 52f) / PartColumns;
             for (int i = 0; i < parts.Count; i += PartColumns)
             {
                 GUILayout.BeginHorizontal();
@@ -400,7 +434,7 @@ namespace CustomTower
                         string body = detail(p);
                         string more = extra(p);
                         if (!string.IsNullOrEmpty(more)) body += "\n" + more;
-                        if (!unlocked) body += "\n<color=#ff9966>잠긴 부품 — 로그라이크 강화로 해금</color>";
+                        if (!unlocked) body += LockedNote;
                         hoverBody = body;
                     }
                 }
@@ -475,43 +509,35 @@ namespace CustomTower
             GUI.Label(new Rect(x + pad, y + pad + titleH + 4f, width - pad * 2, bodyH), bodyContent, tipBody);
         }
 
-        void DrawAssembly()
+        /// <summary>편집 중인 슬롯의 조합과, 조립 화면(GameManager.Assembly.cs)을 여는 버튼.</summary>
+        void DrawSlotPanel()
         {
-            GUILayout.BeginArea(leftPanel, GUI.skin.box);
-            assemblyScroll = GUILayout.BeginScrollView(assemblyScroll);
-
-            GUILayout.Label($"타워 조립 — {prepSlot + 1}번 슬롯 편집 중", headerLabel);
-            GUILayout.Label("몸체, 포대, 속성석을 하나씩 고르세요. 부품에 마우스를 올리면 세부 스펙이 보입니다.", wrapLabel);
-            GUILayout.Space(6);
-            DrawPartLists(draft);
-
-            GUILayout.Space(8);
-            float rate = FireRate(draft);
-            GUILayout.Label($"<b>가격</b> {Price(draft)}G     <b>실제 연사</b> {rate:0.##}/초     <b>사거리</b> {draft.turret.RangeText}", richLabel);
-            if (draft.turret.attack != AttackKind.Summon)
-                GUILayout.Label($"<b>예상 초당 피해</b> {draft.turret.damage * Run.damageMul * rate:0.#} (속성 효과 제외)", richLabel);
-            if (rate < draft.turret.maxFireRate - 0.001f)
-                GUILayout.Label("<color=#ffcc66>몸체 에너지가 부족해 최대 연사보다 느리게 쏩니다</color>", wrapLabel);
-
-            GUILayout.Space(6);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button($"{prepSlot + 1}번 슬롯에 등록", GUILayout.Height(30)))
+            Blueprint bp = slots[prepSlot];
+            GUILayout.BeginArea(slotRect, GUI.skin.box);
+            GUILayout.Label($"{prepSlot + 1}번 슬롯", headerLabel);
+            if (bp != null)
             {
-                if (SetSlot(prepSlot, draft))
-                {
-                    Toast($"{prepSlot + 1}번 슬롯에 등록했습니다");
-                    for (int i = 1; i <= ActiveSlots; i++)
-                    {
-                        int next = (prepSlot + i) % ActiveSlots;
-                        if (slots[next] == null) { prepSlot = next; break; }
-                    }
-                }
+                GUILayout.Label(bp.Label, wrapLabel);
+                DrawBlueprintStats(bp);
             }
-            if (GUILayout.Button("슬롯 비우기", GUILayout.Height(30))) SetSlot(prepSlot, null);
-            GUILayout.EndHorizontal();
-
-            GUILayout.EndScrollView();
+            else GUILayout.Label("비어 있습니다. 부품을 골라 타워를 조립하세요.", wrapLabel);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("<b>타워 조립</b>", cardStyle, GUILayout.Height(46))) OpenAssembly();
+            GUI.enabled = bp != null;
+            if (GUILayout.Button("슬롯 비우기", GUILayout.Height(26))) SetSlot(prepSlot, null);
+            GUI.enabled = true;
             GUILayout.EndArea();
+        }
+
+        void DrawBlueprintStats(Blueprint bp)
+        {
+            float rate = FireRate(bp);
+            GUILayout.Label($"<b>가격</b> {Price(bp)}G     <b>사거리</b> {bp.turret.RangeText}", richLabel);
+            GUILayout.Label($"<b>실제 연사</b> {rate:0.##}/초", richLabel);
+            if (bp.turret.attack != AttackKind.Summon)
+                GUILayout.Label($"<b>예상 초당 피해</b> {bp.turret.damage * Run.damageMul * rate:0.#} (속성 효과 제외)", richLabel);
+            if (rate < bp.turret.maxFireRate - 0.001f)
+                GUILayout.Label("<color=#ffcc66>몸체 에너지가 부족해 최대 연사보다 느리게 쏩니다</color>", wrapLabel);
         }
 
         void DrawSwapPanel()
