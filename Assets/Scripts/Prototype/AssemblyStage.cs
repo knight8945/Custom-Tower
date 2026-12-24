@@ -22,6 +22,7 @@ namespace CustomTower
         const float ViewYaw = -35f;      // 부품을 비스듬히 보여 주는 각도
         const float Stiffness = 70f, Damping = 12f; // 고리 스프링 (살짝 지나쳤다 돌아온다)
         const float ShrinkTime = 0.45f, GatherTime = 0.5f, LandTime = 0.25f, LandGap = 0.2f, MergeTime = 1.5f;
+        const float ShadeDim = 0.25f;     // 정면이 아닌 부품의 밝기
         const float SpinSpeed = 28f;     // 완성된 타워가 도는 속도 (도/초)
         static readonly Vector3 StagePosition = new Vector3(1000f, 0f, 0f);
         static readonly Color BackColor = new Color(0.055f, 0.06f, 0.09f);
@@ -33,6 +34,18 @@ namespace CustomTower
             public Transform holder;   // 고리 위의 자리
             public Transform model;    // 부품 모델 (holder 안에서 크기를 맞춘다)
             public bool unlocked;
+            public readonly List<Renderer> renderers = new List<Renderer>();
+            public readonly List<Color> colors = new List<Color>(); // 그늘이 지지 않았을 때의 색
+            public readonly List<ParticleSystem> particles = new List<ParticleSystem>();
+            public readonly List<Color> particleColors = new List<Color>();
+            // SolidGlowSoft 파티클(화염·번개·독·거미줄): 재질의 Intensity를 낮춰 어둡게 한다. [렌더러][재질 번호]
+            public readonly List<Renderer> glowRenderers = new List<Renderer>();
+            public readonly List<float[]> glowIntensity = new List<float[]>();
+            // 파티클 색을 읽지 않는 림라이트 셰이더(철갑): 재질 색을 직접 어둡게 한다
+            public readonly List<Renderer> rimRenderers = new List<Renderer>();
+            public readonly List<Color> rimFresnel = new List<Color>();
+            public readonly List<Color> rimAlbedo = new List<Color>();
+            public float shade = -1f;
         }
 
         class Ring
@@ -105,6 +118,17 @@ namespace CustomTower
             flashLight.type = LightType.Point;
             flashLight.range = 12f;
             flashLight.intensity = 0f;
+            NoShadows(transform);
+        }
+
+        /// <summary>설계 화면에서는 그림자를 쓰지 않는다.</summary>
+        static void NoShadows(Transform root)
+        {
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
         }
 
         void AddRing<T>(Row row, IList<T> parts, Func<Component, bool> isUnlocked) where T : Component
@@ -129,8 +153,9 @@ namespace CustomTower
                 item.holder.SetParent(ring.root, false);
                 item.model = Visuals.SpawnModel(parts[i], item.holder).transform;
                 PrepareForStage(item.model);
-                FitToHolder(item);
+                FitToHolder(item, row == Row.Element);
                 if (!item.unlocked) Darken(item.model);
+                CacheColors(item);
                 ring.items.Add(item);
 
                 // 고리가 도는 것이 보이도록 부품 사이마다 금색 장식을 단다
@@ -156,19 +181,24 @@ namespace CustomTower
         }
 
         /// <summary>크기가 제각각인 부품을 같은 크기로 맞추고, 바닥 한가운데가 holder 원점에 오게 한다.</summary>
-        static void FitToHolder(Item item)
+        // sameScale: 속성석은 프리팹 크기가 모두 같게 만들어져 있으니 측정하지 않고 한 배율로 맞춘다.
+        // (파티클 속성석은 메시가 없어 크기를 잴 수 없으므로, 메시인 무속성만 따로 키워지는 것을 막는다)
+        static void FitToHolder(Item item, bool sameScale)
         {
-            Bounds b = ModelBounds(item.model);
+            Bounds b = sameScale ? DefaultBounds(item.model) : ModelBounds(item.model);
             float size = Mathf.Max(b.size.x, b.size.y, b.size.z, 0.01f);
             Vector3 bottom = item.model.InverseTransformPoint(new Vector3(b.center.x, b.min.y, b.center.z));
             item.model.localScale *= ItemSize / size;
             item.model.localPosition = -(item.model.localRotation * Vector3.Scale(bottom, item.model.localScale));
         }
 
+        /// <summary>크기를 잴 메시가 없을 때 쓰는 기준 상자.</summary>
+        static Bounds DefaultBounds(Transform model) => new Bounds(model.position, Vector3.one * 0.5f);
+
         static Bounds ModelBounds(Transform model)
         {
             bool any = false;
-            var b = new Bounds(model.position, Vector3.one * 0.5f);
+            Bounds b = DefaultBounds(model);
             foreach (var r in model.GetComponentsInChildren<Renderer>())
             {
                 if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue; // 파티클은 크기가 들쭉날쭉해서 뺀다
@@ -179,28 +209,151 @@ namespace CustomTower
             return b;
         }
 
-        /// <summary>잠긴 부품은 어두운 윤곽만 보인다. 파티클로만 된 속성석은 어두운 구슬로 자리를 표시한다.</summary>
+        /// <summary>잠긴 부품은 검은 실루엣만 보인다 (거칠고 검은 면이라 빛을 거의 반사하지 않는다). 파티클로만 된 속성석은 어두운 구슬로 자리를 표시한다.</summary>
         static void Darken(Transform model)
         {
             var block = new MaterialPropertyBlock();
             if (model.GetComponentInChildren<MeshRenderer>() == null && model.GetComponentInChildren<SkinnedMeshRenderer>() == null)
                 Visuals.Prim(PrimitiveType.Sphere, model.parent, Vector3.up * ItemSize * 0.4f, Vector3.one * ItemSize * 0.6f,
-                    new Color(0.1f, 0.1f, 0.12f), "Locked");
-            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                    Color.black, "Locked");
+            foreach (var r in model.parent.GetComponentsInChildren<Renderer>(true)) // 자리 표시 구슬도 함께
             {
                 if (r is ParticleSystemRenderer)
                 {
                     r.enabled = false;
                     continue;
                 }
-                Color c = Visuals.BaseColor(r) * 0.12f;
-                c.a = 1f;
                 r.GetPropertyBlock(block);
-                block.SetColor("_BaseColor", c);
-                block.SetColor("_Color", c);
+                block.SetColor("_BaseColor", Color.black);
+                block.SetColor("_Color", Color.black);
+                block.SetColor("_EmissionColor", Color.black);
+                block.SetFloat("_Metallic", 0f); // 금속이면 비스듬한 면에 반사 테두리가 생긴다
+                block.SetFloat("_Smoothness", 0f);
+                block.SetTexture("_BaseMap", Texture2D.whiteTexture);
                 r.SetPropertyBlock(block);
             }
         }
+
+        static readonly MaterialPropertyBlock shadeBlock = new MaterialPropertyBlock();
+
+        static void CacheColors(Item item)
+        {
+            foreach (var r in item.holder.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!r.enabled) continue;
+                if (r is ParticleSystemRenderer)
+                {
+                    Material mat = r.sharedMaterial;
+                    if (mat != null && mat.HasProperty(RimFresnelId) && mat.HasProperty(RimAlbedoId))
+                    {
+                        item.rimRenderers.Add(r);
+                        item.rimFresnel.Add(mat.GetColor(RimFresnelId));
+                        item.rimAlbedo.Add(mat.GetColor(RimAlbedoId));
+                        continue;
+                    }
+                    if (IsGlow(mat))
+                    {
+                        // 꼬리(트레일) 재질도 같은 렌더러에 붙어 있으니 재질마다 따로 기억한다
+                        Material[] mats = r.sharedMaterials;
+                        var intensity = new float[mats.Length];
+                        for (int m = 0; m < mats.Length; m++)
+                            intensity[m] = IsGlow(mats[m]) ? mats[m].GetFloat(GlowIntensityId) : -1f;
+                        item.glowRenderers.Add(r);
+                        item.glowIntensity.Add(intensity);
+                        continue;
+                    }
+                    // 파티클 셰이더는 대부분 재질 색 대신 파티클 색을 쓴다
+                    var ps = r.GetComponent<ParticleSystem>();
+                    if (ps != null && ps.main.startColor.mode == ParticleSystemGradientMode.Color)
+                    {
+                        item.particles.Add(ps);
+                        item.particleColors.Add(ps.main.startColor.color);
+                    }
+                    continue;
+                }
+                r.GetPropertyBlock(shadeBlock);
+                item.renderers.Add(r);
+                item.colors.Add(shadeBlock.HasColor("_BaseColor") ? shadeBlock.GetColor("_BaseColor") : Visuals.BaseColor(r));
+            }
+        }
+
+        /// <summary>1이면 원래 색, 작을수록 그늘 아래에 있는 것처럼 어둡다.</summary>
+        static void ApplyShade(Item item, float shade)
+        {
+            if (Mathf.Abs(item.shade - shade) < 0.005f) return;
+            item.shade = shade;
+            for (int i = 0; i < item.renderers.Count; i++)
+            {
+                Renderer r = item.renderers[i];
+                if (r == null) continue;
+                Color c = item.colors[i];
+                c = new Color(c.r * shade, c.g * shade, c.b * shade, c.a);
+                r.GetPropertyBlock(shadeBlock);
+                shadeBlock.SetColor("_BaseColor", c);
+                shadeBlock.SetColor("_Color", c);
+                r.SetPropertyBlock(shadeBlock);
+            }
+            for (int i = 0; i < item.particles.Count; i++)
+            {
+                if (item.particles[i] == null) continue;
+                ParticleSystem ps = item.particles[i];
+                Color c = item.particleColors[i];
+                Color shaded = new Color(c.r * shade, c.g * shade, c.b * shade, c.a);
+                var main = ps.main;
+                main.startColor = shaded; // 새로 생길 입자
+                // 이미 떠 있는 입자도 바로 바꾼다 (재생 속도가 느린 효과는 입자가 몇 초씩 남는다)
+                int count = ps.particleCount;
+                if (count == 0) continue;
+                if (particleBuffer.Length < count) particleBuffer = new ParticleSystem.Particle[Mathf.NextPowerOfTwo(count)];
+                count = ps.GetParticles(particleBuffer, count);
+                Color32 shaded32 = shaded;
+                for (int p = 0; p < count; p++) particleBuffer[p].startColor = shaded32;
+                ps.SetParticles(particleBuffer, count);
+            }
+            for (int i = 0; i < item.rimRenderers.Count; i++)
+            {
+                Renderer r = item.rimRenderers[i];
+                if (r == null) continue;
+                Color f = item.rimFresnel[i], a = item.rimAlbedo[i];
+                r.GetPropertyBlock(shadeBlock);
+                shadeBlock.SetColor(RimFresnelId, new Color(f.r * shade, f.g * shade, f.b * shade, f.a));
+                shadeBlock.SetColor(RimAlbedoId, new Color(a.r * shade, a.g * shade, a.b * shade, a.a));
+                r.SetPropertyBlock(shadeBlock);
+            }
+            for (int i = 0; i < item.glowRenderers.Count; i++)
+            {
+                Renderer r = item.glowRenderers[i];
+                if (r == null) continue;
+                float[] intensity = item.glowIntensity[i];
+                for (int m = 0; m < intensity.Length; m++)
+                {
+                    if (intensity[m] < 0f) continue;
+                    r.GetPropertyBlock(shadeBlock, m);
+                    shadeBlock.SetFloat(GlowIntensityId, GlowIntensity(intensity[m], shade));
+                    r.SetPropertyBlock(shadeBlock, m);
+                }
+            }
+        }
+
+        // SolidGlowSoft의 최종 색은 Intensity × 파티클 색³ 이고, Intensity가 1보다 커서(화염 3.4)
+        // 원래 색은 화면 최대 밝기를 넘어 잘려 있다. 파티클 색이나 Intensity를 shade 배만 하면
+        // 잘린 부분이 남아 거의 어두워지지 않으므로(독의 산성 방울), 가장 어두울 때 밝기가
+        // 최대치의 ShadeDim 배가 되도록 Intensity를 거듭제곱으로 줄인다.
+        static float GlowIntensity(float original, float shade)
+        {
+            if (shade >= 1f) return original;
+            float n = original > 1f ? 1f + Mathf.Log(original) / Mathf.Log(1f / ShadeDim) : 1f;
+            return original * Mathf.Pow(shade, n);
+        }
+
+        static bool IsGlow(Material mat) =>
+            mat != null && mat.shader.name.EndsWith(GlowShader) && mat.HasProperty(GlowIntensityId);
+
+        const string GlowShader = "PolygonArsenal-SolidGlowSoft";
+        static readonly int GlowIntensityId = Shader.PropertyToID("Intensity");
+        static readonly int RimFresnelId = Shader.PropertyToID("FresnelColor");
+        static readonly int RimAlbedoId = Shader.PropertyToID("Albedo");
+        static ParticleSystem.Particle[] particleBuffer = new ParticleSystem.Particle[64];
 
         /// <summary>네모난 단면의 납작한 고리. 윗면이 y = 0.</summary>
         static Mesh BuildBandMesh(float inner, float outer, float height)
@@ -326,6 +479,8 @@ namespace CustomTower
 
             pedestal = Visuals.Prim(PrimitiveType.Cylinder, transform, Vector3.up * (towerBaseY - 0.06f),
                 Vector3.one * 0.01f, BandColor, "Pedestal").transform;
+            NoShadows(tower);
+            NoShadows(pedestal);
 
             // 부품이 따로 움직이도록 계층을 풀어 놓는다
             model.turret.SetParent(tower, true);
@@ -425,6 +580,7 @@ namespace CustomTower
                     t.localPosition = outward * radius * show;
                     t.localRotation = Quaternion.LookRotation(outward) * Quaternion.Euler(0f, ViewYaw, 0f);
                     t.localScale = Vector3.one * (Mathf.Lerp(0.78f, 1.15f, front) * show);
+                    ApplyShade(ring.items[i], Mathf.Lerp(ShadeDim, 1f, front));
                 }
             }
         }

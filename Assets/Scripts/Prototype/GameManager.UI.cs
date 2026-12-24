@@ -24,7 +24,7 @@ namespace CustomTower
             leftPanel = new Rect(10, 50, 450, h - 50 - 106);
             slotRect = new Rect(10, 50, 300, 310);
             assemblyPanel = new Rect(10, 10, Mathf.Min(400f, w * 0.34f), h - 96 - 20);
-            assemblyInfo = new Rect(w - 290, 10, 280, 360);
+            assemblyInfo = new Rect(w - 340, 10, 330, h - 96 - 20);
             infoRect = new Rect(w - 300, 50, 290, 230);
             previewRect = new Rect(w - 300, 290, 290, 200);
             actionRect = new Rect(w - 300, h - 96 - 70, 290, 60);
@@ -90,9 +90,7 @@ namespace CustomTower
 
             if (AssemblyOpen)
             {
-                DrawAssemblyScreen();
-                DrawToast();
-                DrawPartTooltip();
+                DrawAssemblyScreen(); // 설계 화면에서는 알림·툴팁 팝업을 띄우지 않는다
                 return;
             }
 
@@ -353,7 +351,7 @@ namespace CustomTower
                 string hint;
                 if (b == null)
                     hint = IsTest
-                        ? "왼쪽 '타워 조립'으로 슬롯에 등록 → 슬롯 선택 → 빈 타일 클릭으로 건설 · 타워를 클릭하면 부품 교체·철거"
+                        ? "왼쪽 '타워 설계'로 슬롯에 등록 → 슬롯 선택 → 빈 타일 클릭으로 건설 · 타워를 클릭하면 부품 교체·철거"
                         : "숫자키 또는 슬롯 클릭으로 조합 선택 → 빈 타일 클릭으로 건설";
                 else if (buildStage == BuildStage.Body)
                 {
@@ -442,17 +440,18 @@ namespace CustomTower
             }
         }
 
-        string BodyDetail(BodyData b, Blueprint target)
+        /// <param name="hint">다른 부품과 맞췄을 때의 실제 연사를 덧붙일지 (설계 화면은 조합 스펙에 따로 보여 준다)</param>
+        string BodyDetail(BodyData b, Blueprint target, bool hint = true)
         {
             string rate = $"{Mathf.Min(target.turret.maxFireRate, b.energyPerSecond * Run.energyMul / Mathf.Max(0.01f, target.turret.energyPerShot)):0.##}";
             return $"차지 공간  {b.size.x}×{b.size.y}{(Tower.CanRotate(b) ? " (건설할 때 R로 회전)" : "")}\n" +
                    $"내구도  {b.durability * Run.durabilityMul:0}\n" +
                    $"에너지 공급  {b.energyPerSecond * Run.energyMul:0.#}/초\n" +
-                   $"가격  {PartPrice(b)}G\n" +
-                   $"<color=#aaaaaa>지금 포대({target.turret.displayName})를 올리면 실제 연사 {rate}/초</color>";
+                   $"가격  {PartPrice(b)}G" + (!hint ? "" : "\n" +
+                   $"<color=#aaaaaa>지금 포대({target.turret.displayName})를 올리면 실제 연사 {rate}/초</color>");
         }
 
-        string TurretDetail(TurretData t, Blueprint target)
+        string TurretDetail(TurretData t, Blueprint target, bool hint = true)
         {
             string kind = t.attack == AttackKind.Splash ? $"착탄 폭발 (반경 {t.splashRadius})"
                 : t.attack == AttackKind.Cone ? $"전방 부채꼴 지속 방사 ({t.coneAngle}°)"
@@ -467,8 +466,8 @@ namespace CustomTower
                    $"공격 대상  {air}\n" +
                    $"발당 에너지  {t.energyPerShot}\n" +
                    $"최대 연사  {t.maxFireRate}/초\n" +
-                   $"가격  {PartPrice(t)}G\n" +
-                   $"<color=#aaaaaa>지금 몸체({target.body.displayName})에 올리면 실제 연사 {rate:0.##}/초</color>";
+                   $"가격  {PartPrice(t)}G" + (!hint ? "" : "\n" +
+                   $"<color=#aaaaaa>지금 몸체({target.body.displayName})에 올리면 실제 연사 {rate:0.##}/초</color>");
         }
 
         string ElementDetail(ElementData e) =>
@@ -522,7 +521,7 @@ namespace CustomTower
             }
             else GUILayout.Label("비어 있습니다. 부품을 골라 타워를 조립하세요.", wrapLabel);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("<b>타워 조립</b>", cardStyle, GUILayout.Height(46))) OpenAssembly();
+            if (GUILayout.Button("<b>타워 설계</b>", cardStyle, GUILayout.Height(46))) OpenAssembly();
             GUI.enabled = bp != null;
             if (GUILayout.Button("슬롯 비우기", GUILayout.Height(26))) SetSlot(prepSlot, null);
             GUI.enabled = true;

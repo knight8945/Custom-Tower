@@ -22,6 +22,7 @@ namespace CustomTower
             selectedTower = null;
             selectedSlot = -1;
             ResetBuildStage();
+            messageTime = 0f; // 맵에서 뜬 알림이 설계 화면을 닫은 뒤 다시 나타나지 않게
             assembly = AssemblyStage.Create(bodies, turrets, elements, Run.IsUnlocked);
             cam.enabled = false;
             cameraController.enabled = false;
@@ -162,8 +163,8 @@ namespace CustomTower
         {
             GUILayout.BeginArea(assemblyPanel, GUI.skin.box);
             assemblyScroll = GUILayout.BeginScrollView(assemblyScroll);
-            GUILayout.Label($"타워 조립 — {prepSlot + 1}번 슬롯", headerLabel);
-            GUILayout.Label("목록이나 고리에서 부품을 고르세요. 마우스를 올리면 세부 스펙이 보입니다.", wrapLabel);
+            GUILayout.Label($"타워 설계 — {prepSlot + 1}번 슬롯", headerLabel);
+            GUILayout.Label("목록이나 고리에서 부품을 고르세요.", wrapLabel);
             // 고리와 같은 순서: 속성석 → 포대 → 몸체
             GUILayout.Space(6);
             DrawElementGrid(draft, null);
@@ -179,11 +180,18 @@ namespace CustomTower
         {
             AssemblyStage.StageState state = assembly.State;
             GUILayout.BeginArea(assemblyInfo, GUI.skin.box);
-            GUILayout.Label(state == AssemblyStage.StageState.Done ? "조립 완료!" : "조합 정보", headerLabel);
-            GUILayout.Label(draft.Label, wrapLabel);
-            GUILayout.Space(4);
+            GUILayout.Label(state == AssemblyStage.StageState.Done ? "조립 완료!" : "부품 정보", headerLabel);
+            infoScroll = GUILayout.BeginScrollView(infoScroll);
+            // 고리와 같은 순서: 속성석 → 포대 → 몸체 → 완성된 타워
+            InfoSection("속성석", draft.element.displayName, ElementDetail(draft.element));
+            InfoSection("포대", draft.turret.displayName, TurretDetail(draft.turret, draft, false));
+            InfoSection("몸체", draft.body.displayName, BodyDetail(draft.body, draft, false));
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label("<color=#ffd166>조합된 타워</color>", richLabel);
             DrawBlueprintStats(draft);
-            GUILayout.FlexibleSpace();
+            GUILayout.EndVertical();
+            GUILayout.EndScrollView();
+            GUILayout.Space(6);
 
             if (state == AssemblyStage.StageState.Done)
             {
@@ -199,6 +207,18 @@ namespace CustomTower
             }
             if (GUILayout.Button("닫기", GUILayout.Height(28))) CloseAssembly();
             GUILayout.EndArea();
+        }
+
+        Vector2 infoScroll;
+
+        void InfoSection(string kind, string name, string detail)
+        {
+            // 부품마다 칸을 나눠 구분한다
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label($"<color=#ffd166>{kind}</color>  <b>{name}</b>", richLabel);
+            GUILayout.Label(detail, wrapLabel);
+            GUILayout.EndVertical();
+            GUILayout.Space(6);
         }
 
         /// <summary>고리마다 앞면에 부품 이름과 좌우 화살표.</summary>
@@ -224,26 +244,13 @@ namespace CustomTower
         void HandleRingMouse()
         {
             Event e = Event.current;
-            if (e.type != EventType.MouseDown && e.type != EventType.Repaint) return;
+            if (e.type != EventType.MouseDown || e.button != 0) return;
             Vector2 m = e.mousePosition;
             if (assemblyPanel.Contains(m) || assemblyInfo.Contains(m) || bottomBar.Contains(m)) return;
             if (!assembly.Pick(new Vector2(m.x, Screen.height - m.y), out var row, out int index, out bool unlocked)) return;
 
-            if (e.type == EventType.Repaint)
-            {
-                Component part = RowPart(row, index);
-                hoverTitle = PartName(part);
-                hoverBody = part is ElementData el ? ElementDetail(el)
-                    : part is TurretData t ? TurretDetail(t, draft)
-                    : BodyDetail((BodyData)part, draft);
-                if (!unlocked) hoverBody += LockedNote;
-            }
-            else if (e.button == 0)
-            {
-                if (unlocked) PickPart(row, index);
-                else Toast("아직 잠긴 부품입니다");
-                e.Use();
-            }
+            if (unlocked) PickPart(row, index); // 잠긴 부품은 어둡게 보이므로 따로 알리지 않는다
+            e.Use();
         }
     }
 }
